@@ -1,4 +1,4 @@
 {
-  "outputDirectory": "public",
+  "framework": null,
   "functions": { "api/dl.js": { "maxDuration": 30 } }
 }
