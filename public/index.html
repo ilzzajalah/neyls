@@ -87,7 +87,15 @@ h1{font:700 clamp(48px,12.4vw,128px)/.98 var(--serif);letter-spacing:-.04em;marg
 .thumb img{width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.05);transition:filter .35s}
 .thumb img:hover{filter:none}
 h2{font:700 clamp(28px,3.6vw,44px)/1.1 var(--serif);letter-spacing:-.03em;overflow-wrap:anywhere}
-.src{font:400 12px/1.5 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--redt);margin:12px 0 28px}
+.src{font:400 12px/1.5 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--redt);margin:12px 0 16px}
+.desc{margin:0 0 8px;color:var(--mute);font-size:15px;line-height:1.65;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+.desc.open{display:block;-webkit-line-clamp:unset}
+#more{margin:0 0 8px;font-size:13px}
+.bd{font:500 9.5px/1 var(--mono);font-style:normal;letter-spacing:.08em;border:1px solid currentColor;border-radius:99px;padding:2px 6px;margin-left:8px;vertical-align:2px}
+.fn{margin:-4px 0 14px;font:400 11.5px/1.6 var(--mono);letter-spacing:.05em;color:var(--mute);overflow-wrap:anywhere}
+#tabs{margin-top:18px}
+.opt.ph{display:flex;align-items:center;gap:10px;padding:6px 16px 6px 6px}
+.opt.ph img{width:44px;height:44px;object-fit:cover;border-radius:12px;background:var(--soft);flex:none}
 #tabs{display:flex;gap:26px;border-bottom:1px solid var(--hair)}
 #tabs button{background:none;border:0;padding:10px 0;font-weight:500;color:var(--mute);border-bottom:3px solid transparent;margin-bottom:-1px}
 #tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
@@ -208,8 +216,10 @@ footer{margin-top:clamp(88px,12vw,150px);border-top:2px solid var(--ink);overflo
     <div>
       <h2 id="title"></h2>
       <p class="src" id="src"></p>
+      <p class="desc" id="desc" hidden></p><button class="tl" id="more" type="button" hidden>Selengkapnya</button>
       <div id="tabs" role="tablist"></div>
       <div id="opts"></div>
+      <p class="fn" id="fn"></p>
       <button class="dl" id="dl" type="button"><span></span><span></span></button>
       <button class="dl alt" id="all" type="button" hidden><span></span><span></span></button>
       <details id="dbg" hidden>
@@ -291,17 +301,23 @@ $('#grid').onclick=e=>{const b=e.target.closest('button');if(b)pick(+b.dataset.i
 /* ---- parser respons: skema tiap platform berbeda, jadi dibaca secara generik ---- */
 const IMG=/\.(jpe?g|png|webp|gif|avif)(\?|$)/i,AUD=/\.(mp3|m4a|aac|ogg|opus|wav|flac)(\?|$)/i,VID=/\.(mp4|webm|mov|m4v|mkv|m3u8)(\?|$)/i;
 const MEDIA=new RegExp(IMG.source+'|'+AUD.source+'|'+VID.source,'i');
-const THUMB=/thumb|cover|poster|avatar|icon|preview|profile|logo/i;
+const SKIP=/avatar|profile|icon|logo|favicon|emoji|sprite/i;
+const THUMB=/thumb|cover|poster|preview|snapshot|screenshot|picture/i;
 const TAG=/(^|[^a-z])(hd|sd|nowm|wm)([^a-z]|$)/i;
 function collect(n,key,ctx,out,d=0,path=''){
  if(n==null||d>9)return;
- if(typeof n==='string'){if(/^(https?:\/\/|data:)/i.test(n))out.push({u:n,k:key,c:ctx,p:path});return}
+ if(typeof n==='string'){
+  let u=n.trim();const m=u.match(/^url\(\s*["']?([^"')]+)["']?\s*\)/i);if(m)u=m[1];
+  if(u.startsWith('//'))u='https:'+u;
+  if(/^(https?:\/\/|data:)/i.test(u))out.push({u,k:key,c:ctx,p:path});return}
  if(typeof n!=='object')return;
  const arr=Array.isArray(n),nc=arr?ctx:n;
  for(const [k,v] of Object.entries(n))collect(v,arr?key:k,nc,out,d+1,arr?path:path+'.'+k);
 }
 function classify(x){
- if(THUMB.test(x.k))return'thumb';
+ const kp=x.k+' '+x.p;
+ if(SKIP.test(kp))return'skip';
+ if(THUMB.test(kp)&&!VID.test(x.u)&&!AUD.test(x.u))return'thumb';
  const c=x.c||{};
  const hint=[x.k,x.p,c.text,c.label,c.type,c.mimeType,c.mime,c.format,c.ext,c.extension,c.mediaType].filter(v=>typeof v==='string').join(' ');
  if(AUD.test(x.u)||/audio|mp3|m4a|music|sound|track/i.test(hint))return'audio';
@@ -314,22 +330,72 @@ function fmtSize(v){
  if(/^\d+$/.test(String(v))){const b=+v;return b>=1048576?(b/1048576).toFixed(1)+' MB':Math.max(1,Math.round(b/1024))+' KB'}
  return String(v);
 }
+function resOf(q){
+ q=q||'';const m=q.match(/(\d{3,4})\s*p/i);if(m)return+m[1];
+ if(/(^|[^a-z0-9])4k([^a-z0-9]|$)|2160/i.test(q))return 2160;
+ if(/(^|[^a-z0-9])2k([^a-z0-9]|$)|1440/i.test(q))return 1440;
+ if(/full\s*hd|fhd/i.test(q))return 1080;
+ if(/(^|[^a-z])hd([^a-z]|$)/i.test(q))return 720;
+ if(/(^|[^a-z])sd([^a-z]|$)/i.test(q))return 360;
+ return 0;
+}
+function bytesOf(c){
+ if(c.sizeMB)return+c.sizeMB*1048576;
+ const v=c.size!=null?c.size:c.filesize!=null?c.filesize:c.fileSize!=null?c.fileSize:c.contentLength;
+ if(v==null)return 0;if(/^\d+$/.test(String(v)))return+v;
+ const m=String(v).match(/([\d.]+)\s*(kb|mb|gb)/i);return m?+m[1]*{kb:1024,mb:1048576,gb:1073741824}[m[2].toLowerCase()]:0;
+}
+const badge=o=>o.t!=='video'?'':o.h>=2160?'4K':o.h>=1440?'2K':o.h>=1080?'FULL HD':o.h>=720?'HD':'';
+const rid=()=>String(crypto.getRandomValues(new Uint32Array(1))[0]%900000+100000);
 function mk(x,t){
  const c=x.c||{};
  const pick=(...ks)=>{for(const k of ks){const v=c[k];if(v!=null&&typeof v!=='object'&&String(v).trim())return String(v).trim()}};
  let q=pick('quality','resolution','qualityLabel','label','format_note','formatNote','height','bitrate','abr','text');
  if(q)q=q.replace(/^download\s*/i,'').replace(/\s+/g,' ').slice(0,36);
+ if(q)q=q.replace(/without watermark/i,'Tanpa watermark').replace(/^with watermark/i,'Dengan watermark');
  if(q)q=q[0].toUpperCase()+q.slice(1);
  if(q&&/^\d{3,4}$/.test(q))q+='p';
  if(q)q=q.replace(/(\d)P\b/,'$1p');
  if(!q){const m=x.k.match(TAG);if(m)q={hd:'HD',sd:'SD',nowm:'Tanpa watermark',wm:'Dengan watermark'}[m[2].toLowerCase()]}
- const ext=((x.u.split('?')[0].match(/\.([a-z0-9]{2,4})$/i)||[])[1]||(/^[a-z0-9]{2,4}$/i.test(pick('ext','extension','format')||'')&&pick('ext','extension','format'))||{video:'mp4',audio:'mp3',image:'jpg'}[t]).toLowerCase();
- const hm=(q||'').match(/(\d{3,4})\s*p/i);
- return{u:x.u,t,q,ext,size:c.sizeMB?(+c.sizeMB+' MB'):fmtSize(pick('size','filesize','fileSize','contentLength')),h:hm?+hm[1]:(/^hd/i.test(q||'')?720:0)};
+ const ext=((x.u.split('?')[0].match(/\.(mp4|webm|mov|m4v|mkv|mp3|m4a|aac|ogg|opus|wav|flac|jpe?g|png|webp|gif|avif)$/i)||[])[1]||(/^[a-z0-9]{2,4}$/i.test(pick('ext','extension','format')||'')&&pick('ext','extension','format'))||{video:'mp4',audio:'mp3',image:'jpg'}[t]).toLowerCase();
+ return{u:x.u,t,q,ext,size:c.sizeMB?(+c.sizeMB+' MB'):fmtSize(pick('size','filesize','fileSize','contentLength')),h:resOf(q),n:bytesOf(c)};
 }
 function find(node,re){
  const q=[node];
  while(q.length){const n=q.shift();if(n&&typeof n==='object')for(const [k,v] of Object.entries(n)){if(re.test(k)&&typeof v==='string'&&v.trim()&&!/^https?:/i.test(v))return v.trim();q.push(v)}}
+}
+
+function findAuthor(node){
+ const q=[node];
+ while(q.length){const n=q.shift();if(n&&typeof n==='object')for(const [k,v] of Object.entries(n)){
+  if(/^(author|uploader|artists?|owner|creator|channel|nickname|username|author_?name|user_?name)$/i.test(k)){
+   if(typeof v==='string'&&v.trim()&&!/^https?:/i.test(v))return v.trim();
+   if(Array.isArray(v)&&v.length&&v.every(x=>typeof x==='string'))return v.join(', ');
+   if(v&&typeof v==='object'){const s=find(v,/^(name|nickname|username|title|display_?name)$/i);if(s)return s}
+  }
+  q.push(v)}}
+}
+function findDur(node){
+ const q=[node];
+ while(q.length){const n=q.shift();if(n&&typeof n==='object')for(const [k,v] of Object.entries(n)){
+  if(/^(duration|length|duration_?seconds)$/i.test(k)){
+   if(typeof v==='number'&&v>0){const t=Math.round(v>36000?v/1000:v),h=Math.floor(t/3600),m=Math.floor(t%3600/60),sec=t%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(sec).padStart(2,'0')}
+   if(typeof v==='string'&&/^[\d:.]{2,9}$/.test(v.trim())&&v.includes(':'))return v.trim();
+  }
+  q.push(v)}}
+}
+function bestThumb(list){
+ for(const r of [/thumbnail|thumb/i,/cover/i,/poster/i,/preview/i,/snapshot|screenshot|picture/i]){
+  const m=list.find(x=>r.test(x.k+' '+x.p)&&!/^data:(?!image)/i.test(x.u));if(m)return m.u;
+ }
+ return'';
+}
+function setThumb(u){
+ const t=$('#thumb'),cur=t.querySelector('img');
+ if(!u){t.textContent=S.p.n;return}
+ if(cur&&cur.dataset.u===u)return;
+ t.innerHTML=`<img src="${esc(u)}" data-u="${esc(u)}" alt="" referrerpolicy="no-referrer">`;
+ t.querySelector('img').onerror=()=>{if(S.alt&&u!==S.alt)setThumb(S.alt);else t.textContent=S.p.n};
 }
 
 let S=null;
@@ -342,28 +408,39 @@ function build(json,url,p){
  for(const x of out){
   if(seen.has(x.u)||x.u===url)continue;seen.add(x.u);
   const t=classify(x);
+  if(t==='skip')continue;
   if(t==='thumb'){thumbs.push(x);continue}
   let same=false;try{same=new URL(x.u).hostname===inHost}catch{}
   if(same&&!MEDIA.test(x.u))continue;
   g[t].push(mk(x,t));
  }
  if(!g.video.length&&!g.audio.length&&!g.image.length)thumbs.slice(0,10).forEach(x=>g.image.push(mk(x,'image')));
- g.video.sort((a,b)=>b.h-a.h||(b.ext==='mp4')-(a.ext==='mp4'));
+ g.video.sort((a,b)=>b.h-a.h||b.n-a.n||(b.ext==='mp4')-(a.ext==='mp4'));
+ g.audio.sort((a,b)=>(parseInt(b.q)||0)-(parseInt(a.q)||0)||b.n-a.n);
  for(const t in g)g[t].forEach((it,i)=>{
   it.q=t==='image'?'Foto '+(i+1):(it.q||(g[t].length>1?'Pilihan '+(i+1):'Standar'));
  });
  const tab=['video','audio','image'].find(t=>g[t].length);
  if(!tab){status('Tidak ada tautan media di respons API. Buka Detail teknis untuk melihat datanya.',1);return}
- const author=find(root,/^(author|uploader|artist|nickname|username|channel)$/i);
- S={g,tab,sel:0,p,title:find(root,/^(title|caption|desc|description|text|name|full_title|fulltitle)$/i)||'Media dari '+p.n,thumb:thumbs[0]&&thumbs[0].u};
- $('#title').textContent=S.title.slice(0,160);
- $('#src').textContent=p.n+(author?', '+author:'');
- $('#thumb').innerHTML=S.thumb?`<img src="${esc(S.thumb)}" alt="" referrerpolicy="no-referrer">`:esc(p.n);
- const im=$('#thumb img');if(im)im.onerror=()=>{$('#thumb').textContent=p.n};
+ const meta=(json&&json.meta)||{};
+ const ytid=(url.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/)||[])[1];
+ const alt=meta.thumbnail||(ytid?'https://i.ytimg.com/vi/'+ytid+'/hqdefault.jpg':'');
+ const author=findAuthor(root)||meta.author,dur=findDur(root);
+ const title0=find(root,/^(title|full_?title|video_?title|name)$/i)||meta.title;
+ const desc0=find(root,/^(description|desc|caption|content|summary|body|text_?content)$/i)||meta.description;
+ let title=title0||(desc0?desc0.split('\n')[0].slice(0,90):'')||'Media dari '+p.n;
+ let desc=desc0&&desc0!==title0?desc0:'';
+ if(!title0&&desc&&desc.length<=90&&!desc.includes('\n'))desc='';
+ if(title.length>100){if(!desc)desc=title;title=title.slice(0,90).replace(/\s+\S*$/,'')+'…'}
+ S={g,tab,sel:0,rid:rid(),p,title,desc,thumb:bestThumb(thumbs)||alt||(g.image[0]&&g.image[0].u)||'',alt};
+ $('#title').textContent=S.title;
+ $('#src').textContent=[p.n,author,dur].filter(Boolean).join(', ');
+ const d=$('#desc');d.textContent=S.desc;d.classList.remove('open');d.hidden=!S.desc;$('#more').hidden=true;
  $('#links').innerHTML=['video','audio','image'].flatMap(t=>g[t]).map(it=>`<a href="${esc(it.u)}" target="_blank" rel="noopener noreferrer">${L[it.t]}, ${esc(it.q)}</a>`).join('');
  $('#raw').textContent=JSON.stringify(json,null,2).slice(0,20000);
  render();
  $('#res').classList.add('on');
+ setTimeout(()=>{const d=$('#desc');if(S.desc&&d.scrollHeight>d.clientHeight+2){$('#more').hidden=false;$('#more').textContent='Selengkapnya'}},60);
  status('Siap diunduh. Pilih jenis dan resolusi.');
  $('#res').scrollIntoView({behavior:'smooth',block:'start'});
 }
@@ -371,7 +448,10 @@ function render(){
  const ts=Object.keys(L).filter(t=>S.g[t].length);
  $('#tabs').innerHTML=ts.map(t=>`<button role="tab" aria-selected="${t===S.tab}" data-t="${t}">${L[t]} (${S.g[t].length})</button>`).join('');
  const arr=S.g[S.tab],it=arr[S.sel];
- $('#opts').innerHTML=arr.map((o,i)=>`<button class="opt" aria-pressed="${i===S.sel}" data-i="${i}">${esc(o.q)}<small>${esc(o.ext.toUpperCase())}${o.size?', '+esc(o.size):''}</small></button>`).join('');
+ const ph=S.tab==='image';
+ $('#opts').innerHTML=arr.map((o,i)=>`<button class="opt${ph?' ph':''}" aria-pressed="${i===S.sel}" data-i="${i}">${ph?`<img src="${esc(o.u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(o.q)}${badge(o)?`<em class="bd">${badge(o)}</em>`:''}<small>${esc(o.ext.toUpperCase())}${o.size?', '+esc(o.size):''}</small></span></button>`).join('');
+ setThumb(ph?it.u:S.thumb);
+ fname();
  const word=S.tab==='video'?'video ':S.tab==='audio'?'audio ':'';
  $('#dl').children[0].textContent='Unduh '+word+it.q;
  $('#dl').children[1].textContent=it.ext.toUpperCase();
@@ -379,6 +459,15 @@ function render(){
  $('#all').hidden=!many;
  if(many){$('#all').children[0].textContent='Unduh semua foto';$('#all').children[1].textContent=arr.length+' file'}
 }
+function suffix(){const a=S.g[S.tab];return S.tab==='image'&&a.length>1?S.sel+1:0}
+function nm(it,n){return 'neyls'+S.rid+(n?'-'+n:'')+'.'+it.ext}
+function fname(){
+ const a=S.g[S.tab],it=a[S.sel];if(!it)return;
+ const auto=S.tab==='video'&&S.sel===0&&a.length>1&&a[0].h>=720;
+ $('#fn').textContent='Disimpan sebagai '+nm(it,suffix())+(auto?'. Kualitas tertinggi terpilih otomatis.':'');
+}
+$('#opts').addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.style.visibility='hidden'},true);
+$('#more').onclick=()=>{const d=$('#desc'),o=d.classList.toggle('open');$('#more').textContent=o?'Tutup':'Selengkapnya'};
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.tab=b.dataset.t;S.sel=0;render()};
 $('#opts').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.sel=+b.dataset.i;render()};
 
@@ -389,20 +478,21 @@ function trigger(href,name,blank){
  document.body.append(a);a.click();a.remove();
  if(href.startsWith('blob:'))setTimeout(()=>URL.revokeObjectURL(href),4000);
 }
-async function save(it,btn,n){
+async function save(it,btn,n,keep){
  const sp=btn&&btn.firstElementChild,old=sp&&sp.textContent;
  if(btn){btn.disabled=true;sp.textContent='Mengunduh…'}
- const base=(S.title||'media').replace(/[\\/:*?"<>|\r\n]+/g,' ').trim().slice(0,80)||'media';
- const name=base+(n?' '+n:'')+'.'+it.ext;
+ const name=nm(it,n);
  let ok=true;
  try{const r=await fetch(it.u);if(!r.ok)throw 0;trigger(URL.createObjectURL(await r.blob()),name)}
  catch{ok=false;trigger(it.u,name,true)}
+ if(!keep){S.rid=rid();fname()}
  if(btn){btn.disabled=false;sp.textContent=ok?'Selesai. Unduh lagi':'Dibuka di tab baru. Simpan dari sana.';setTimeout(()=>{sp.textContent=old},3500)}
 }
-$('#dl').onclick=()=>save(S.g[S.tab][S.sel],$('#dl'));
+$('#dl').onclick=()=>save(S.g[S.tab][S.sel],$('#dl'),suffix());
 $('#all').onclick=async()=>{
  const b=$('#all'),arr=S.g.image;b.disabled=true;
- for(let i=0;i<arr.length;i++){await save(arr[i],null,i+1);await new Promise(r=>setTimeout(r,400))}
+ for(let i=0;i<arr.length;i++){await save(arr[i],null,i+1,true);await new Promise(r=>setTimeout(r,400))}
+ S.rid=rid();fname();
  b.disabled=false;
 };
 
